@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Customer Enquiry Inbox</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 600px;
+        margin: 50px auto;
+        padding: 20px;
+        background-color: #f4f4f9;
+      }
+      h1 {
+        text-align: center;
+        color: #333;
+      }
+
+      .form-box {
+        background: #fff;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      .form-box input,
+      .form-box textarea {
+        width: 100%;
+        padding: 10px;
+        margin-bottom: 10px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        box-sizing: border-box;
+        font-size: 14px;
+      }
+      .form-box textarea {
+        height: 80px;
+        resize: vertical;
+      }
+      #submitBtn {
+        width: 100%;
+        padding: 12px;
+        font-size: 16px;
+        cursor: pointer;
+        background-color: #28a745;
+        color: white;
+        border: none;
+        border-radius: 4px;
+      }
+      #submitBtn:hover {
+        background-color: #218838;
+      }
+      #submitBtn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      h2 {
+        color: #555;
+        border-bottom: 2px solid #ddd;
+        padding-bottom: 10px;
+      }
+
+      .enquiry-item {
+        padding: 15px;
+        background: #fff;
+        margin-bottom: 10px;
+        border-radius: 6px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+      }
+      .enquiry-item:hover {
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+      .enquiry-name {
+        font-weight: bold;
+        color: #333;
+      }
+      .enquiry-email {
+        color: #666;
+        font-size: 0.9em;
+      }
+      .enquiry-msg {
+        margin: 10px 0;
+        color: #444;
+      }
+      .enquiry-time {
+        font-size: 0.8em;
+        color: #999;
+      }
+
+      .status {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 0.75em;
+        margin-left: 10px;
+      }
+      .status-new {
+        background: #ffc107;
+        color: #000;
+      }
+      .status-contacted {
+        background: #17a2b8;
+        color: #fff;
+      }
+      .status-closed {
+        background: #6c757d;
+        color: #fff;
+      }
+
+      .btn-group {
+        margin-top: 10px;
+      }
+      .btn-group button {
+        padding: 6px 12px;
+        margin-right: 5px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.85em;
+      }
+      .btn-contacted {
+        background: #17a2b8;
+        color: white;
+      }
+      .btn-closed {
+        background: #6c757d;
+        color: white;
+      }
+      .btn-contacted:hover {
+        background: #138496;
+      }
+      .btn-closed:hover {
+        background: #545b62;
+      }
+
+      #enquiryList {
+        list-style: none;
+        padding: 0;
+      }
+      .loading {
+        text-align: center;
+        color: #888;
+        padding: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>📬 Customer Enquiry Inbox</h1>
+
+    <div class="form-box">
+      <h3>Submit an Enquiry</h3>
+      <input
+        type="text"
+        id="nameInput"
+        placeholder="Your Name"
+        maxlength="50"
+      />
+      <input
+        type="email"
+        id="emailInput"
+        placeholder="Your Email"
+        maxlength="100"
+      />
+      <textarea
+        id="msgInput"
+        placeholder="Your Message..."
+        maxlength="500"
+      ></textarea>
+      <button id="submitBtn">Submit Enquiry</button>
+    </div>
+
+    <h2>Staff View - All Enquiries</h2>
+    <div id="enquiryList">
+      <p class="loading">Loading enquiries...</p>
+    </div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js";
+      import {
+        getFirestore,
+        collection,
+        addDoc,
+        updateDoc,
+        doc,
+        onSnapshot,
+        serverTimestamp,
+        query,
+        orderBy,
+      } from "https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyBpxuHfKJ7ZL0VK6pXbZS7qBHJ1eSJ-3lw",
+        authDomain: "customer-enquiry-app-9ffd2.firebaseapp.com",
+        projectId: "customer-enquiry-app-9ffd2",
+        storageBucket: "customer-enquiry-app-9ffd2.firebasestorage.app",
+        messagingSenderId: "902138350804",
+        appId: "1:902138350804:web:0438f53a939ace591d3f41",
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      const enquiriesCol = collection(db, "enquiries");
+
+      const nameInput = document.getElementById("nameInput");
+      const emailInput = document.getElementById("emailInput");
+      const msgInput = document.getElementById("msgInput");
+      const submitBtn = document.getElementById("submitBtn");
+      const enquiryList = document.getElementById("enquiryList");
+
+      async function submitEnquiry() {
+        const name = nameInput.value.trim();
+        const email = emailInput.value.trim();
+        const msg = msgInput.value.trim();
+
+        if (!name || !email || !msg) {
+          alert("Please fill in all fields");
+          return;
+        }
+
+        try {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Sending...";
+
+          await addDoc(enquiriesCol, {
+            name: name,
+            email: email,
+            message: msg,
+            status: "new",
+            created: serverTimestamp(),
+          });
+
+          nameInput.value = "";
+          emailInput.value = "";
+          msgInput.value = "";
+          alert("Enquiry submitted!");
+        } catch (err) {
+          console.error(err);
+          alert("Error: " + err.message);
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Submit Enquiry";
+        }
+      }
+
+      submitBtn.onclick = submitEnquiry;
+
+      async function updateStatus(id, newStatus) {
+        try {
+          await updateDoc(doc(db, "enquiries", id), {
+            status: newStatus,
+          });
+        } catch (err) {
+          console.error(err);
+          alert("Error updating: " + err.message);
+        }
+      }
+
+      const q = query(enquiriesCol, orderBy("created", "desc"));
+
+      onSnapshot(
+        q,
+        (snapshot) => {
+          enquiryList.innerHTML = "";
+
+          if (snapshot.empty) {
+            enquiryList.innerHTML = "<p class='loading'>No enquiries yet</p>";
+            return;
+          }
+
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const div = document.createElement("div");
+            div.className = "enquiry-item";
+
+            let statusClass = "status-new";
+            if (data.status === "contacted") statusClass = "status-contacted";
+            if (data.status === "closed") statusClass = "status-closed";
+
+            let timeStr = "Just now";
+            if (data.created) {
+              const date = data.created.toDate();
+              timeStr = date.toLocaleString();
+            }
+
+            div.innerHTML = `
+                    <div>
+                        <span class="enquiry-name">${escapeHtml(
+                          data.name
+                        )}</span>
+                        <span class="status ${statusClass}">${data.status.toUpperCase()}</span>
+                    </div>
+                    <div class="enquiry-email">${escapeHtml(data.email)}</div>
+                    <div class="enquiry-msg">${escapeHtml(data.message)}</div>
+                    <div class="enquiry-time">${timeStr}</div>
+                    <div class="btn-group">
+                        <button class="btn-contacted" onclick="window.markContacted('${
+                          docSnap.id
+                        }')">Mark Contacted</button>
+                        <button class="btn-closed" onclick="window.markClosed('${
+                          docSnap.id
+                        }')">Mark Closed</button>
+                    </div>
+                `;
+
+            enquiryList.appendChild(div);
+          });
+        },
+        (error) => {
+          console.error("Error:", error);
+          enquiryList.innerHTML =
+            "<p style='color:red'>Error loading. Check console.</p>";
+        }
+      );
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      window.markContacted = (id) => updateStatus(id, "contacted");
+      window.markClosed = (id) => updateStatus(id, "closed");
+    </script>
+  </body>
+</html>
